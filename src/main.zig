@@ -40,7 +40,7 @@ pub fn main(init: std.process.Init) !void {
     const args = (try init.minimal.args.toSlice(allocator))[1..];
 
     var pname: ?[]const u8 = null;
-    var zig_version: ZigVersion = .{ .semver = .{ .major = 0, .minor = 16, .patch = 0 } };
+    var zig_version: ZigVersion = .{ .semver = .{ .major = 0, .minor = 17, .patch = 0 } };
     var is_flake_package = false;
     var no_cc = false;
 
@@ -203,10 +203,7 @@ const build_zig =
     \\    run_step.dependOn(&run_cmd.step);
     \\
     \\    run_cmd.step.dependOn(b.getInstallStep());
-    \\
-    \\    if (b.args) |args| {{
-    \\        run_cmd.addArgs(args);
-    \\    }}
+    \\    run_cmd.addPassthruArgs();
     \\}}
     \\
 ;
@@ -262,13 +259,19 @@ const flake =
     \\    in
     \\    {{
     \\      devShells = forAllSystems (
-    \\        pkgs: zig: {{
+    \\        pkgs: zig:
+    \\        let
+    \\          runtimeLibs = with pkgs; [ ];
+    \\        in
+    \\        {{
     \\          default = pkgs.mkShell{s} {{
     \\            buildInputs = [ ];
     \\            nativeBuildInputs = [
     \\              zig
     \\              zig.zls
     \\            ];
+    \\
+    \\            LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (runtimeLibs);
     \\          }};
     \\        }}
     \\      );
@@ -304,13 +307,19 @@ const flake_package =
     \\    in
     \\    {{
     \\      devShells = forAllSystems (
-    \\        system: pkgs: zig: {{
+    \\        system: pkgs: zig:
+    \\        let
+    \\          runtimeLibs = with pkgs; [ ];
+    \\        in
+    \\        {{
     \\          default = pkgs.mkShell{s} {{
     \\            buildInputs = [ ];
     \\            nativeBuildInputs = [
     \\              zig
     \\              zig.zls
     \\            ];
+    \\
+    \\            LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (runtimeLibs);
     \\          }};
     \\        }}
     \\      );
