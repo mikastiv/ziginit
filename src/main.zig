@@ -238,8 +238,7 @@ const flake =
     \\  description = "zig flake";
     \\
     \\  inputs = {{
-    \\    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    \\
+    \\    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     \\    zig-flake.url = "github:silversquirl/zig-flake";
     \\    zig-flake.inputs.nixpkgs.follows = "nixpkgs";
     \\  }};
@@ -284,8 +283,7 @@ const flake_package =
     \\  description = "zig flake";
     \\
     \\  inputs = {{
-    \\    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    \\
+    \\    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     \\    zig-flake.url = "github:silversquirl/zig-flake";
     \\    zig-flake.inputs.nixpkgs.follows = "nixpkgs";
     \\  }};
