@@ -1,5 +1,8 @@
 const std = @import("std");
 
+const nixpkgs_version = "nixos-26.11";
+const zig_flake_repo = "github:mikastiv/zig-flake";
+
 const Fingerprint = packed struct(u64) {
     id: u32,
     checksum: u32,
@@ -125,10 +128,10 @@ pub fn main(init: std.process.Init) !void {
     try writeFile(io, project_dir, "build.zig.zon", build_zig_zon, .{ project_name.items, fingerprint.int(), zig_version_str });
     try writeFile(io, project_dir, "src/main.zig", main_zig, .{});
     if (is_flake_package) {
-        try writeFile(io, project_dir, "flake.nix", flake_package, .{ nix_zig_version, nix_zig_version, no_cc_str, no_cc_str, project_name.items, project_name.items });
+        try writeFile(io, project_dir, "flake.nix", flake_package, .{ nixpkgs_version, zig_flake_repo, nix_zig_version, nix_zig_version, no_cc_str, no_cc_str, project_name.items, project_name.items });
         try writeFile(io, project_dir, "deps.nix", deps, .{});
     } else {
-        try writeFile(io, project_dir, "flake.nix", flake, .{ nix_zig_version, no_cc_str });
+        try writeFile(io, project_dir, "flake.nix", flake, .{ nixpkgs_version, zig_flake_repo, nix_zig_version, no_cc_str });
     }
     try writeFile(io, project_dir, ".envrc", envrc, .{});
     try writeFile(io, project_dir, ".gitignore", gitignore, .{});
@@ -238,8 +241,8 @@ const flake =
     \\  description = "zig flake";
     \\
     \\  inputs = {{
-    \\    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
-    \\    zig-flake.url = "github:silversquirl/zig-flake";
+    \\    nixpkgs.url = "github:NixOS/nixpkgs/{s}";
+    \\    zig-flake.url = "{s}";
     \\    zig-flake.inputs.nixpkgs.follows = "nixpkgs";
     \\  }};
     \\
@@ -288,8 +291,8 @@ const flake_package =
     \\  description = "zig flake";
     \\
     \\  inputs = {{
-    \\    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
-    \\    zig-flake.url = "github:silversquirl/zig-flake";
+    \\    nixpkgs.url = "github:NixOS/nixpkgs/{s}";
+    \\    zig-flake.url = "{s}";
     \\    zig-flake.inputs.nixpkgs.follows = "nixpkgs";
     \\  }};
     \\
