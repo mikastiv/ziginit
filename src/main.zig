@@ -1,5 +1,6 @@
 const std = @import("std");
 
+const default_zig_version: std.SemanticVersion = .{ .major = 0, .minor = 17, .patch = 1 };
 const nixpkgs_version = "nixos-26.11";
 const zig_flake_repo = "github:mikastiv/zig-flake";
 
@@ -43,7 +44,7 @@ pub fn main(init: std.process.Init) !void {
     const args = (try init.minimal.args.toSlice(allocator))[1..];
 
     var pname: ?[]const u8 = null;
-    var zig_version: ZigVersion = .{ .semver = .{ .major = 0, .minor = 17, .patch = 1 } };
+    var zig_version: ZigVersion = .{ .semver = default_zig_version };
     var is_flake_package = false;
     var no_cc = false;
 
