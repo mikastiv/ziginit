@@ -2,8 +2,8 @@
   description = "zig flake";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
-    zig-flake.url = "github:silversquirl/zig-flake";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+    zig-flake.url = "github:mikastiv/zig-flake";
     zig-flake.inputs.nixpkgs.follows = "nixpkgs";
   };
 
@@ -16,6 +16,16 @@
     let
       lib = nixpkgs.lib;
       fs = lib.fileset;
+      forAllSystemsUnpatched =
+        f:
+        builtins.mapAttrs (
+          system: pkgs:
+          f pkgs (
+            zig-flake.packages.${system}.zig_0_17_1.override {
+              patchEnv = false;
+            }
+          )
+        ) nixpkgs.legacyPackages;
       forAllSystems =
         f:
         builtins.mapAttrs (
@@ -23,8 +33,8 @@
         ) nixpkgs.legacyPackages;
     in
     {
-      devShells = forAllSystems (
-        system: pkgs: zig: {
+      devShells = forAllSystemsUnpatched (
+        pkgs: zig: {
           default = pkgs.mkShellNoCC {
             buildInputs = [ ];
             nativeBuildInputs = [

@@ -125,7 +125,7 @@ pub fn main(init: std.process.Init) !void {
     try writeFile(io, project_dir, "build.zig.zon", build_zig_zon, .{ project_name.items, fingerprint.int(), zig_version_str });
     try writeFile(io, project_dir, "src/main.zig", main_zig, .{});
     if (is_flake_package) {
-        try writeFile(io, project_dir, "flake.nix", flake_package, .{ nix_zig_version, no_cc_str, no_cc_str, project_name.items, project_name.items });
+        try writeFile(io, project_dir, "flake.nix", flake_package, .{ nix_zig_version, nix_zig_version, no_cc_str, no_cc_str, project_name.items, project_name.items });
         try writeFile(io, project_dir, "deps.nix", deps, .{});
     } else {
         try writeFile(io, project_dir, "flake.nix", flake, .{ nix_zig_version, no_cc_str });
@@ -253,7 +253,12 @@ const flake =
     \\      forAllSystems =
     \\        f:
     \\        builtins.mapAttrs (
-    \\          system: pkgs: f pkgs zig-flake.packages.${{system}}.{s}
+    \\          system: pkgs:
+    \\          f pkgs (
+    \\            zig-flake.packages.${{system}}.{s}.override {{
+    \\              patchEnv = false;
+    \\            }}
+    \\          )
     \\        ) nixpkgs.legacyPackages;
     \\    in
     \\    {{
@@ -297,6 +302,16 @@ const flake_package =
     \\    let
     \\      lib = nixpkgs.lib;
     \\      fs = lib.fileset;
+    \\      forAllSystemsUnpatched =
+    \\        f:
+    \\        builtins.mapAttrs (
+    \\          system: pkgs:
+    \\          f pkgs (
+    \\            zig-flake.packages.${{system}}.{s}.override {{
+    \\              patchEnv = false;
+    \\            }}
+    \\          )
+    \\        ) nixpkgs.legacyPackages;
     \\      forAllSystems =
     \\        f:
     \\        builtins.mapAttrs (
@@ -304,8 +319,8 @@ const flake_package =
     \\        ) nixpkgs.legacyPackages;
     \\    in
     \\    {{
-    \\      devShells = forAllSystems (
-    \\        system: pkgs: zig:
+    \\      devShells = forAllSystemsUnpatched (
+    \\        pkgs: zig:
     \\        let
     \\          runtimeLibs = with pkgs; [ ];
     \\        in
