@@ -268,8 +268,6 @@ const flake =
     \\        }}:
     \\
     \\        let
-    \\          lib = pkgs.lib;
-    \\          fs = lib.fileset;
     \\          zig = inputs'.zig-flake.packages.{s};
     \\          zls = zig.zls;
     \\          runtimeLibs = [ ];
