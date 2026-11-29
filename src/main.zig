@@ -1,7 +1,7 @@
 const std = @import("std");
 
 const default_zig_version: std.SemanticVersion = .{ .major = 0, .minor = 17, .patch = 1 };
-const nixpkgs_version = "nixos-26.11";
+const nixpkgs_version = "nixos-unstable";
 const zig_flake_repo = "github:mikastiv/zig-flake";
 
 const Fingerprint = packed struct(u64) {
@@ -23,7 +23,7 @@ const usage =
     \\
     \\options:
     \\  -h, --help                 print help text
-    \\  --flake-package            initialize the flake as a package also
+    \\  --package                  initialize the flake as a package also
     \\  --no-cc                    use the NoCC nix environment
     \\  --zig-version=[version]    set the zig compiler version (also accepts nightly)
     \\
@@ -54,7 +54,7 @@ pub fn main(init: std.process.Init) !void {
                 try stderr.writeAll(usage);
                 try stderr.flush();
                 return;
-            } else if (std.mem.eql(u8, arg, "--flake-package")) {
+            } else if (std.mem.eql(u8, arg, "--package")) {
                 is_flake_package = true;
             } else if (std.mem.eql(u8, arg, "--no-cc")) {
                 no_cc = true;
@@ -129,8 +129,7 @@ pub fn main(init: std.process.Init) !void {
     try writeFile(io, project_dir, "build.zig.zon", build_zig_zon, .{ project_name.items, fingerprint.int(), zig_version_str });
     try writeFile(io, project_dir, "src/main.zig", main_zig, .{});
     if (is_flake_package) {
-        try writeFile(io, project_dir, "flake.nix", flake_package, .{ nixpkgs_version, zig_flake_repo, nix_zig_version, nix_zig_version, no_cc_str, no_cc_str, project_name.items, project_name.items });
-        try writeFile(io, project_dir, "deps.nix", deps, .{});
+        try writeFile(io, project_dir, "flake.nix", flake_package, .{ nixpkgs_version, zig_flake_repo, nix_zig_version, no_cc_str, project_name.items, project_name.items });
     } else {
         try writeFile(io, project_dir, "flake.nix", flake, .{ nixpkgs_version, zig_flake_repo, nix_zig_version, no_cc_str });
     }
@@ -243,48 +242,53 @@ const flake =
     \\
     \\  inputs = {{
     \\    nixpkgs.url = "github:NixOS/nixpkgs/{s}";
+    \\    flake-parts.url = "github:hercules-ci/flake-parts";
     \\    zig-flake.url = "{s}";
     \\    zig-flake.inputs.nixpkgs.follows = "nixpkgs";
     \\  }};
     \\
     \\  outputs =
-    \\    {{
+    \\    inputs@{{
     \\      self,
-    \\      nixpkgs,
-    \\      zig-flake,
+    \\      flake-parts,
+    \\      ...
     \\    }}:
-    \\    let
-    \\      forAllSystems =
-    \\        f:
-    \\        builtins.mapAttrs (
-    \\          system: pkgs:
-    \\          f pkgs (
-    \\            zig-flake.packages.${{system}}.{s}.override {{
-    \\              patchEnv = false;
-    \\            }}
-    \\          )
-    \\        ) nixpkgs.legacyPackages;
-    \\    in
-    \\    {{
-    \\      devShells = forAllSystems (
-    \\        pkgs: zig:
+    \\    flake-parts.lib.mkFlake {{ inherit inputs; }} {{
+    \\      systems = [
+    \\        "x86_64-linux"
+    \\        "aarch64-linux"
+    \\      ];
+    \\
+    \\      perSystem =
+    \\        {{
+    \\          pkgs,
+    \\          system,
+    \\          inputs',
+    \\          ...
+    \\        }}:
+    \\
     \\        let
-    \\          runtimeLibs = with pkgs; [ ];
+    \\          lib = pkgs.lib;
+    \\          fs = lib.fileset;
+    \\          zig = inputs'.zig-flake.packages.{s};
+    \\          zls = zig.zls;
+    \\          runtimeLibs = [ ];
     \\        in
     \\        {{
-    \\          default = pkgs.mkShell{s} {{
-    \\            buildInputs = [ ];
+    \\          devShells.default = pkgs.mkShell{s} {{
+    \\            buildInputs = runtimeLibs;
     \\            nativeBuildInputs = [
     \\              zig
-    \\              zig.zls
+    \\              zls
+    \\              pkgs.pkg-config
     \\            ];
     \\
     \\            LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (runtimeLibs);
     \\          }};
-    \\        }}
-    \\      );
+    \\        }};
     \\    }};
     \\}}
+    \\
 ;
 
 const flake_package =
@@ -293,115 +297,80 @@ const flake_package =
     \\
     \\  inputs = {{
     \\    nixpkgs.url = "github:NixOS/nixpkgs/{s}";
+    \\    flake-parts.url = "github:hercules-ci/flake-parts";
     \\    zig-flake.url = "{s}";
     \\    zig-flake.inputs.nixpkgs.follows = "nixpkgs";
     \\  }};
     \\
     \\  outputs =
-    \\    {{
+    \\    inputs@{{
     \\      self,
-    \\      nixpkgs,
-    \\      zig-flake,
+    \\      flake-parts,
+    \\      ...
     \\    }}:
-    \\    let
-    \\      lib = nixpkgs.lib;
-    \\      fs = lib.fileset;
-    \\      forAllSystemsUnpatched =
-    \\        f:
-    \\        builtins.mapAttrs (
-    \\          system: pkgs:
-    \\          f pkgs (
-    \\            zig-flake.packages.${{system}}.{s}.override {{
-    \\              patchEnv = false;
-    \\            }}
-    \\          )
-    \\        ) nixpkgs.legacyPackages;
-    \\      forAllSystems =
-    \\        f:
-    \\        builtins.mapAttrs (
-    \\          system: pkgs: f system pkgs zig-flake.packages.${{system}}.{s}
-    \\        ) nixpkgs.legacyPackages;
-    \\    in
-    \\    {{
-    \\      devShells = forAllSystemsUnpatched (
-    \\        pkgs: zig:
+    \\    flake-parts.lib.mkFlake {{ inherit inputs; }} {{
+    \\      systems = [
+    \\        "x86_64-linux"
+    \\        "aarch64-linux"
+    \\      ];
+    \\
+    \\      perSystem =
+    \\        {{
+    \\          pkgs,
+    \\          system,
+    \\          inputs',
+    \\          ...
+    \\        }}:
+    \\
     \\        let
-    \\          runtimeLibs = with pkgs; [ ];
+    \\          lib = pkgs.lib;
+    \\          fs = lib.fileset;
+    \\          zig = inputs'.zig-flake.packages.{s};
+    \\          zls = zig.zls;
+    \\          runtimeLibs = [ ];
     \\        in
     \\        {{
-    \\          default = pkgs.mkShell{s} {{
-    \\            buildInputs = [ ];
+    \\          devShells.default = pkgs.mkShell{s} {{
+    \\            buildInputs = runtimeLibs;
     \\            nativeBuildInputs = [
     \\              zig
-    \\              zig.zls
+    \\              zls
+    \\              pkgs.pkg-config
     \\            ];
     \\
     \\            LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (runtimeLibs);
     \\          }};
-    \\        }}
-    \\      );
     \\
-    \\      packages = forAllSystems (
-    \\        system: pkgs: zig: {{
-    \\          default = pkgs.stdenv{s}.mkDerivation {{
+    \\          packages.default = zig.makePackage {{
     \\            pname = "{s}";
     \\            version = "0.1.0";
     \\            meta.mainProgram = "{s}";
     \\            src = fs.toSource {{
     \\              root = ./.;
-    \\              fileset = fs.intersection (fs.fromSource (lib.sources.cleanSource ./.)) (
-    \\                fs.unions [
-    \\                  ./src
-    \\                  ./build.zig
-    \\                  ./build.zig.zon
-    \\                  ./deps.nix
-    \\                ]
-    \\              );
+    \\              fileset = fs.unions [
+    \\                ./src
+    \\                ./build.zig
+    \\                ./build.zig.zon
+    \\              ];
     \\            }};
     \\
-    \\            buildInputs = [ ];
-    \\            nativeBuildInputs = [ zig ];
-    \\            dontInstall = true;
+    \\            zigReleaseMode = "safe";
+    \\            zigFlags = [ ];
+    \\
+    \\            depsHash = lib.fakeHash;
+    \\            zigDeps = [ ]; # remove if using any dependencies
+    \\
     \\            strictDeps = true;
-    \\
-    \\            configurePhase = ''
-    \\              export ZIG_GLOBAL_CACHE_DIR=$TEMP/.cache
-    \\              PACKAGE_DIR=${{pkgs.callPackage ./deps.nix {{ }}}}
-    \\            '';
-    \\
-    \\            buildPhase = ''
-    \\              zig build install --system $PACKAGE_DIR -Doptimize=ReleaseSafe --color off --prefix $out
-    \\            '';
+    \\            buildInputs = runtimeLibs;
+    \\            nativeBuildInputs = [
+    \\              pkgs.pkg-config
+    \\              pkgs.autoPatchelfHook
+    \\            ];
     \\          }};
-    \\        }}
-    \\      );
+    \\        }};
     \\    }};
     \\}}
-;
-
-const deps =
-    \\{{
-    \\  linkFarm,
-    \\  fetchzip,
-    \\  fetchgit,
-    \\}}:
-    \\linkFarm "zig-packages" [
-    \\  {{
-    \\#   name = "mksv-0.0.1-SesxeIg4AAAxnAqrX4eSfBB-mFjYmbWpbgdfOWOZ2UU_";
-    \\#   path = fetchgit {{
-    \\#     url = "https://codeberg.org/mikastiv/mksv.git";
-    \\#     rev = "30c8d2fc97ba3d09764a3990b4f1516768fa6927";
-    \\#     hash = "sha256-ThaqFunjhGmi3XrJnF299GSGgfUAfyeXnPda8OLc9JU=";
-    \\#   }};
-    \\# }}
-    \\# {{
-    \\#   name = "mksv-0.0.1-SesxeIg4AAAxnAqrX4eSfBB-mFjYmbWpbgdfOWOZ2UU_";
-    \\#   path = fetchzig {{
-    \\#     url = "https://codeberg.org/mikastiv/mksv/archive/main.zip";
-    \\#     hash = "sha256-ThaqFunjhGmi3XrJnF299GSGgfUAfyeXnPda8OLc9JU=";
-    \\#   }};
-    \\  }}
-    \\]
+    \\
 ;
 
 const envrc =

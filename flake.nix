@@ -2,80 +2,76 @@
   description = "zig flake";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    flake-parts.url = "github:hercules-ci/flake-parts";
     zig-flake.url = "github:mikastiv/zig-flake";
     zig-flake.inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs =
-    {
+    inputs@{
       self,
-      nixpkgs,
-      zig-flake,
+      flake-parts,
+      ...
     }:
-    let
-      lib = nixpkgs.lib;
-      fs = lib.fileset;
-      forAllSystemsUnpatched =
-        f:
-        builtins.mapAttrs (
-          system: pkgs:
-          f pkgs (
-            zig-flake.packages.${system}.zig_0_17_1.override {
-              patchEnv = false;
-            }
-          )
-        ) nixpkgs.legacyPackages;
-      forAllSystems =
-        f:
-        builtins.mapAttrs (
-          system: pkgs: f system pkgs zig-flake.packages.${system}.zig_0_17_1
-        ) nixpkgs.legacyPackages;
-    in
-    {
-      devShells = forAllSystemsUnpatched (
-        pkgs: zig: {
-          default = pkgs.mkShellNoCC {
-            buildInputs = [ ];
+    flake-parts.lib.mkFlake { inherit inputs; } {
+      systems = [
+        "x86_64-linux"
+        "aarch64-linux"
+      ];
+
+      perSystem =
+        {
+          pkgs,
+          system,
+          inputs',
+          ...
+        }:
+
+        let
+          lib = pkgs.lib;
+          fs = lib.fileset;
+          zig = inputs'.zig-flake.packages.zig_0_17_1;
+          zls = zig.zls;
+          runtimeLibs = [ ];
+        in
+        {
+          devShells.default = pkgs.mkShell {
+            buildInputs = runtimeLibs;
             nativeBuildInputs = [
               zig
-              zig.zls
+              zls
+              pkgs.pkg-config
             ];
-          };
-        }
-      );
 
-      packages = forAllSystems (
-        system: pkgs: zig: {
-          default = pkgs.stdenvNoCC.mkDerivation {
+            LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (runtimeLibs);
+          };
+
+          packages.default = zig.makePackage {
             pname = "ziginit";
             version = "0.1.0";
             meta.mainProgram = "ziginit";
             src = fs.toSource {
               root = ./.;
-              fileset = fs.intersection (fs.fromSource (lib.sources.cleanSource ./.)) (
-                fs.unions [
-                  ./src
-                  ./build.zig
-                  ./build.zig.zon
-                ]
-              );
+              fileset = fs.unions [
+                ./src
+                ./build.zig
+                ./build.zig.zon
+              ];
             };
 
-            buildInputs = [ ];
-            nativeBuildInputs = [ zig ];
-            dontInstall = true;
+            zigReleaseMode = "safe";
+            zigFlags = [ ];
+
+            depsHash = "sha256-pQpattmS9VmO3ZIQUFn66az8GSmB4IvYhTTCFn6SUmo=";
             strictDeps = true;
 
-            configurePhase = ''
-              export ZIG_GLOBAL_CACHE_DIR=$TEMP/.cache
-            '';
-
-            buildPhase = ''
-              zig build install -Doptimize=ReleaseSafe --color off --prefix $out
-            '';
+            buildInputs = runtimeLibs;
+            nativeBuildInputs = [
+              pkgs.pkg-config
+              pkgs.autoPatchelfHook
+            ];
           };
-        }
-      );
+        };
     };
 }
