@@ -13,11 +13,6 @@ const Fingerprint = packed struct(u64) {
     }
 };
 
-const ZigVersion = union(enum) {
-    semver: std.SemanticVersion,
-    nightly,
-};
-
 const usage =
     \\usage: ziginit [options] <project name>
     \\
@@ -25,7 +20,7 @@ const usage =
     \\  -h, --help                 print help text
     \\  --package                  initialize the flake as a package also
     \\  --no-cc                    use the NoCC nix environment
-    \\  --zig-version=[version]    set the zig compiler version (also accepts nightly)
+    \\  --zig-version=[version]    set the zig compiler version
     \\
 ;
 
@@ -44,7 +39,7 @@ pub fn main(init: std.process.Init) !void {
     const args = (try init.minimal.args.toSlice(allocator))[1..];
 
     var pname: ?[]const u8 = null;
-    var zig_version: ZigVersion = .{ .semver = default_zig_version };
+    var zig_version = default_zig_version;
     var is_flake_package = false;
     var no_cc = false;
 
@@ -59,10 +54,7 @@ pub fn main(init: std.process.Init) !void {
             } else if (std.mem.eql(u8, arg, "--no-cc")) {
                 no_cc = true;
             } else if (std.mem.cutPrefix(u8, arg, "--zig-version=")) |version| {
-                if (std.mem.eql(u8, version, "nightly"))
-                    zig_version = .nightly
-                else
-                    zig_version = .{ .semver = try .parse(version) };
+                zig_version = try .parse(version);
             } else {
                 fatal(error.InvalidOption);
             }
@@ -74,17 +66,9 @@ pub fn main(init: std.process.Init) !void {
         }
     }
 
-    const nix_zig_version: []const u8 = blk: {
-        break :blk switch (zig_version) {
-            .nightly => "nightly",
-            .semver => |version| try std.fmt.allocPrint(allocator, "zig_{d}_{d}_{d}", .{ version.major, version.minor, version.patch }),
-        };
-    };
-
-    const zig_version_str: []const u8 = switch (zig_version) {
-        .nightly => try fetchNightyVersion(allocator, io),
-        .semver => |version| try std.fmt.allocPrint(allocator, "{f}", .{version}),
-    };
+    const zig_version_major_minor_patch = try std.fmt.allocPrint(allocator, "zig_{d}_{d}_{d}", .{ zig_version.major, zig_version.minor, zig_version.patch });
+    const zig_version_major_minor = try std.fmt.allocPrint(allocator, "zig_{d}_{d}", .{ zig_version.major, zig_version.minor });
+    const zig_version_str = try std.fmt.allocPrint(allocator, "{f}", .{zig_version});
 
     var project_name: std.ArrayList(u8) = .empty;
     if (pname) |name|
@@ -129,9 +113,9 @@ pub fn main(init: std.process.Init) !void {
     try writeFile(io, project_dir, "build.zig.zon", build_zig_zon, .{ project_name.items, fingerprint.int(), zig_version_str });
     try writeFile(io, project_dir, "src/main.zig", main_zig, .{});
     if (is_flake_package) {
-        try writeFile(io, project_dir, "flake.nix", flake_package, .{ nixpkgs_version, zig_flake_repo, nix_zig_version, no_cc_str, project_name.items, project_name.items });
+        try writeFile(io, project_dir, "flake.nix", flake_package, .{ nixpkgs_version, zig_flake_repo, zig_version_major_minor, zig_version_major_minor_patch, no_cc_str, project_name.items, project_name.items });
     } else {
-        try writeFile(io, project_dir, "flake.nix", flake, .{ nixpkgs_version, zig_flake_repo, nix_zig_version, no_cc_str });
+        try writeFile(io, project_dir, "flake.nix", flake, .{ nixpkgs_version, zig_flake_repo, zig_version_major_minor, zig_version_major_minor_patch, no_cc_str });
     }
     try writeFile(io, project_dir, ".envrc", envrc, .{});
     try writeFile(io, project_dir, ".gitignore", gitignore, .{});
@@ -157,29 +141,6 @@ fn writeFile(io: std.Io, dir: std.Io.Dir, filename: []const u8, comptime content
 
     try writer.print(content, args);
     try writer.flush();
-}
-
-fn fetchNightyVersion(allocator: std.mem.Allocator, io: std.Io) ![]const u8 {
-    var client: std.http.Client = .{ .allocator = allocator, .io = io };
-    defer client.deinit();
-
-    var body_writer: std.Io.Writer.Allocating = .init(allocator);
-    defer body_writer.deinit();
-
-    const response = try client.fetch(.{
-        .location = .{ .url = "https://ziglang.org/download/index.json" },
-        .response_writer = &body_writer.writer,
-    });
-
-    if (response.status != .ok) return error.InvalidResponse;
-
-    const json = try std.json.parseFromSlice(std.json.Value, allocator, body_writer.written(), .{});
-    defer json.deinit();
-
-    const master = json.value.object.get("master") orelse return error.NoMasterField;
-    const version = master.object.get("version") orelse return error.NoVersionField;
-
-    return try allocator.dupe(u8, version.string);
 }
 
 const build_zig =
@@ -268,8 +229,9 @@ const flake =
     \\        }}:
     \\
     \\        let
-    \\          zig = inputs'.zig-flake.packages.{s};
-    \\          zls = zig.zls;
+    \\          zig = pkgs.{s};
+    \\          zigPkgs = inputs'.zig-flake.packages.{s};
+    \\          zls = zigPkgs.zls;
     \\          runtimeLibs = [ ];
     \\        in
     \\        {{
@@ -323,8 +285,9 @@ const flake_package =
     \\        let
     \\          lib = pkgs.lib;
     \\          fs = lib.fileset;
-    \\          zig = inputs'.zig-flake.packages.{s};
-    \\          zls = zig.zls;
+    \\          zig = pkgs.{s};
+    \\          zigPkgs = inputs'.zig-flake.packages.{s};
+    \\          zls = zigPkgs.zls;
     \\          runtimeLibs = [ ];
     \\        in
     \\        {{
@@ -339,7 +302,7 @@ const flake_package =
     \\            LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (runtimeLibs);
     \\          }};
     \\
-    \\          packages.default = zig.makePackage {{
+    \\          packages.default = zigPkgs.makePackage {{
     \\            pname = "{s}";
     \\            version = "0.1.0";
     \\            meta.mainProgram = "{s}";
@@ -351,6 +314,8 @@ const flake_package =
     \\                ./build.zig.zon
     \\              ];
     \\            }};
+    \\
+    \\            zigCompiler = zig;
     \\
     \\            zigReleaseMode = "safe";
     \\            zigFlags = [ ];

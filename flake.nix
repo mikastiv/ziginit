@@ -31,8 +31,9 @@
         let
           lib = pkgs.lib;
           fs = lib.fileset;
-          zig = inputs'.zig-flake.packages.zig_0_17_1;
-          zls = zig.zls;
+          zig = pkgs.zig_0_17;
+          zigPkgs = inputs'.zig-flake.packages.zig_0_17_1;
+          zls = zigPkgs.zls;
           runtimeLibs = [ ];
         in
         {
@@ -47,7 +48,7 @@
             LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (runtimeLibs);
           };
 
-          packages.default = zig.makePackage {
+          packages.default = zigPkgs.makePackage {
             pname = "ziginit";
             version = "0.1.0";
             meta.mainProgram = "ziginit";
@@ -60,6 +61,7 @@
               ];
             };
 
+            zigCompiler = zig;
             zigReleaseMode = "safe";
             zigFlags = [ ];
 
