@@ -51,7 +51,6 @@
           packages.default = zigPkgs.makePackage {
             pname = "ziginit";
             version = "0.1.0";
-            meta.mainProgram = "ziginit";
             src = fs.toSource {
               root = ./.;
               fileset = fs.unions [

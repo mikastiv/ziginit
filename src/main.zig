@@ -305,7 +305,6 @@ const flake_package =
     \\          packages.default = zigPkgs.makePackage {{
     \\            pname = "{s}";
     \\            version = "0.1.0";
-    \\            meta.mainProgram = "{s}";
     \\            src = fs.toSource {{
     \\              root = ./.;
     \\              fileset = fs.unions [
