@@ -39,7 +39,7 @@
         {
           devShells.default = pkgs.mkShell {
             buildInputs = runtimeLibs;
-            nativeBuildInputs = [
+            packages = [
               zig
               zls
               pkgs.pkg-config
@@ -68,7 +68,7 @@
             strictDeps = true;
 
             buildInputs = runtimeLibs;
-            nativeBuildInputs = [
+            packages = [
               pkgs.pkg-config
               pkgs.autoPatchelfHook
             ];

@@ -113,7 +113,7 @@ pub fn main(init: std.process.Init) !void {
     try writeFile(io, project_dir, "build.zig.zon", build_zig_zon, .{ project_name.items, fingerprint.int(), zig_version_str });
     try writeFile(io, project_dir, "src/main.zig", main_zig, .{});
     if (is_flake_package) {
-        try writeFile(io, project_dir, "flake.nix", flake_package, .{ nixpkgs_version, zig_flake_repo, zig_version_major_minor, zig_version_major_minor_patch, no_cc_str, project_name.items, project_name.items });
+        try writeFile(io, project_dir, "flake.nix", flake_package, .{ nixpkgs_version, zig_flake_repo, zig_version_major_minor, zig_version_major_minor_patch, no_cc_str, project_name.items });
     } else {
         try writeFile(io, project_dir, "flake.nix", flake, .{ nixpkgs_version, zig_flake_repo, zig_version_major_minor, zig_version_major_minor_patch, no_cc_str });
     }
@@ -237,7 +237,7 @@ const flake =
     \\        {{
     \\          devShells.default = pkgs.mkShell{s} {{
     \\            buildInputs = runtimeLibs;
-    \\            nativeBuildInputs = [
+    \\            packages = [
     \\              zig
     \\              zls
     \\              pkgs.pkg-config
@@ -293,7 +293,7 @@ const flake_package =
     \\        {{
     \\          devShells.default = pkgs.mkShell{s} {{
     \\            buildInputs = runtimeLibs;
-    \\            nativeBuildInputs = [
+    \\            packages = [
     \\              zig
     \\              zls
     \\              pkgs.pkg-config
@@ -324,7 +324,7 @@ const flake_package =
     \\
     \\            strictDeps = true;
     \\            buildInputs = runtimeLibs;
-    \\            nativeBuildInputs = [
+    \\            packages = [
     \\              pkgs.pkg-config
     \\              pkgs.autoPatchelfHook
     \\            ];
