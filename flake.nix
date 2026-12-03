@@ -1,5 +1,5 @@
 {
-  description = "zig flake";
+  description = "A Zig flake";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -23,30 +23,27 @@
       perSystem =
         {
           pkgs,
-          system,
           inputs',
           ...
         }:
 
         let
-          zig = pkgs.zig_0_17;
-          zigPkgs = inputs'.zig-flake.packages.zig_0_17_1;
-          zls = zigPkgs.zls;
+          zig = inputs'.zig-flake.packages.zig_0_17_1;
           runtimeLibs = [ ];
         in
         {
           devShells.default = pkgs.mkShell {
             buildInputs = runtimeLibs;
-            packages = [
+            nativeBuildInputs = [
               zig
-              zls
               pkgs.pkg-config
-            ];
+            ]
+            ++ pkgs.lib.optional (zig ? zls) zig.zls;
 
             LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (runtimeLibs);
           };
 
-          packages.default = zigPkgs.makePackage {
+          packages.default = zig.makePackage {
             pname = "ziginit";
             version = "0.1.0";
             src = pkgs.lib.fileset.toSource {
@@ -58,15 +55,13 @@
               ];
             };
 
-            zigCompiler = zig;
             zigReleaseMode = "safe";
-            zigFlags = [ ];
 
-            depsHash = "sha256-pQpattmS9VmO3ZIQUFn66az8GSmB4IvYhTTCFn6SUmo=";
+            # depsHash = pkgs.lib.fakeHash;
             strictDeps = true;
 
             buildInputs = runtimeLibs;
-            packages = [
+            nativeBuildInputs = [
               pkgs.pkg-config
               pkgs.autoPatchelfHook
             ];
