@@ -1,8 +1,6 @@
 const std = @import("std");
 
 const default_zig_version: std.SemanticVersion = .{ .major = 0, .minor = 17, .patch = 1 };
-const nixpkgs_version = "nixos-unstable";
-const zig_flake_repo = "github:mikastiv/zig-flake";
 
 const Fingerprint = packed struct(u64) {
     id: u32,
@@ -14,13 +12,7 @@ const Fingerprint = packed struct(u64) {
 };
 
 const usage =
-    \\usage: ziginit [options] <project name>
-    \\
-    \\options:
-    \\  -h, --help                 print help text
-    \\  --package                  initialize the flake as a package also
-    \\  --no-cc                    use the NoCC nix environment
-    \\  --zig-version=[version]    set the zig compiler version
+    \\usage: ziginit <project name>
     \\
 ;
 
@@ -32,43 +24,18 @@ pub fn main(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
     const io = init.io;
 
-    var stderr_buffer: [1024]u8 = undefined;
-    var stderr_writer = std.Io.File.stderr().writer(io, &stderr_buffer);
-    const stderr = &stderr_writer.interface;
-
-    const args = (try init.minimal.args.toSlice(allocator))[1..];
+    const args = try init.minimal.args.toSlice(allocator);
 
     var pname: ?[]const u8 = null;
-    var zig_version = default_zig_version;
-    var is_flake_package = false;
-    var no_cc = false;
 
-    for (args) |arg| {
-        if (std.mem.startsWith(u8, arg, "-")) {
-            if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h")) {
-                try stderr.writeAll(usage);
-                try stderr.flush();
-                return;
-            } else if (std.mem.eql(u8, arg, "--package")) {
-                is_flake_package = true;
-            } else if (std.mem.eql(u8, arg, "--no-cc")) {
-                no_cc = true;
-            } else if (std.mem.cutPrefix(u8, arg, "--zig-version=")) |version| {
-                zig_version = try .parse(version);
-            } else {
-                fatal(error.InvalidOption);
-            }
-        } else {
-            if (pname != null) {
-                fatal(error.DuplicateArgument);
-            }
-            pname = arg;
+    for (args[1..]) |arg| {
+        if (pname != null) {
+            fatal(error.DuplicateArgument);
         }
+        pname = arg;
     }
 
-    const zig_version_major_minor_patch = try std.fmt.allocPrint(allocator, "zig_{d}_{d}_{d}", .{ zig_version.major, zig_version.minor, zig_version.patch });
-    const zig_version_major_minor = try std.fmt.allocPrint(allocator, "zig_{d}_{d}", .{ zig_version.major, zig_version.minor });
-    const zig_version_str = try std.fmt.allocPrint(allocator, "{f}", .{zig_version});
+    const zig_version_str = try std.fmt.allocPrint(allocator, "{f}", .{default_zig_version});
 
     var project_name: std.ArrayList(u8) = .empty;
     if (pname) |name|
@@ -107,18 +74,14 @@ pub fn main(init: std.process.Init) !void {
     const project_dir = try std.Io.Dir.cwd().openDir(io, pname.?, .{});
     try project_dir.createDir(io, "src", .default_dir);
 
-    const no_cc_str: []const u8 = if (no_cc) "NoCC" else "";
-
     try writeFile(io, project_dir, "build.zig", build_zig, .{project_name.items});
     try writeFile(io, project_dir, "build.zig.zon", build_zig_zon, .{ project_name.items, fingerprint.int(), zig_version_str });
     try writeFile(io, project_dir, "src/main.zig", main_zig, .{});
-    if (is_flake_package) {
-        try writeFile(io, project_dir, "flake.nix", flake_package, .{ nixpkgs_version, zig_flake_repo, zig_version_major_minor, zig_version_major_minor_patch, no_cc_str, project_name.items });
-    } else {
-        try writeFile(io, project_dir, "flake.nix", flake, .{ nixpkgs_version, zig_flake_repo, zig_version_major_minor, zig_version_major_minor_patch, no_cc_str });
-    }
-    try writeFile(io, project_dir, ".envrc", envrc, .{});
-    try writeFile(io, project_dir, ".gitignore", gitignore, .{});
+
+    _ = try std.process.run(allocator, io, .{
+        .argv = &.{ "nix", "flake", "init", "--refresh", "-t", "github:mikastiv/zig-flake#default" },
+        .cwd = .{ .dir = project_dir },
+    });
 
     _ = try std.process.run(allocator, io, .{
         .argv = &.{ "git", "init" },
@@ -194,153 +157,5 @@ const main_zig =
     \\pub fn main() !void {{
     \\    std.debug.print("All your {{s}} are belong to us.\n", .{{"codebase"}});
     \\}}
-    \\
-;
-
-const flake =
-    \\{{
-    \\  description = "zig flake";
-    \\
-    \\  inputs = {{
-    \\    nixpkgs.url = "github:NixOS/nixpkgs/{s}";
-    \\    flake-parts.url = "github:hercules-ci/flake-parts";
-    \\    zig-flake.url = "{s}";
-    \\    zig-flake.inputs.nixpkgs.follows = "nixpkgs";
-    \\  }};
-    \\
-    \\  outputs =
-    \\    inputs@{{
-    \\      self,
-    \\      flake-parts,
-    \\      ...
-    \\    }}:
-    \\    flake-parts.lib.mkFlake {{ inherit inputs; }} {{
-    \\      systems = [
-    \\        "x86_64-linux"
-    \\        "aarch64-linux"
-    \\      ];
-    \\
-    \\      perSystem =
-    \\        {{
-    \\          pkgs,
-    \\          system,
-    \\          inputs',
-    \\          ...
-    \\        }}:
-    \\
-    \\        let
-    \\          zig = pkgs.{s};
-    \\          zigPkgs = inputs'.zig-flake.packages.{s};
-    \\          zls = zigPkgs.zls;
-    \\          runtimeLibs = [ ];
-    \\        in
-    \\        {{
-    \\          devShells.default = pkgs.mkShell{s} {{
-    \\            buildInputs = runtimeLibs;
-    \\            packages = [
-    \\              zig
-    \\              zls
-    \\              pkgs.pkg-config
-    \\            ];
-    \\
-    \\            LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (runtimeLibs);
-    \\          }};
-    \\        }};
-    \\    }};
-    \\}}
-    \\
-;
-
-const flake_package =
-    \\{{
-    \\  description = "zig flake";
-    \\
-    \\  inputs = {{
-    \\    nixpkgs.url = "github:NixOS/nixpkgs/{s}";
-    \\    flake-parts.url = "github:hercules-ci/flake-parts";
-    \\    zig-flake.url = "{s}";
-    \\    zig-flake.inputs.nixpkgs.follows = "nixpkgs";
-    \\  }};
-    \\
-    \\  outputs =
-    \\    inputs@{{
-    \\      self,
-    \\      flake-parts,
-    \\      ...
-    \\    }}:
-    \\    flake-parts.lib.mkFlake {{ inherit inputs; }} {{
-    \\      systems = [
-    \\        "x86_64-linux"
-    \\        "aarch64-linux"
-    \\      ];
-    \\
-    \\      perSystem =
-    \\        {{
-    \\          pkgs,
-    \\          system,
-    \\          inputs',
-    \\          ...
-    \\        }}:
-    \\
-    \\        let
-    \\          zig = pkgs.{s};
-    \\          zigPkgs = inputs'.zig-flake.packages.{s};
-    \\          zls = zigPkgs.zls;
-    \\          runtimeLibs = [ ];
-    \\        in
-    \\        {{
-    \\          devShells.default = pkgs.mkShell{s} {{
-    \\            buildInputs = runtimeLibs;
-    \\            packages = [
-    \\              zig
-    \\              zls
-    \\              pkgs.pkg-config
-    \\            ];
-    \\
-    \\            LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (runtimeLibs);
-    \\          }};
-    \\
-    \\          packages.default = zigPkgs.makePackage {{
-    \\            pname = "{s}";
-    \\            version = "0.1.0";
-    \\            src = pkgs.lib.fileset.toSource {{
-    \\              root = ./.;
-    \\              fileset = pkgs.lib.fileset.unions [
-    \\                ./src
-    \\                ./build.zig
-    \\                ./build.zig.zon
-    \\              ];
-    \\            }};
-    \\
-    \\            zigCompiler = zig;
-    \\
-    \\            zigReleaseMode = "safe";
-    \\            zigFlags = [ ];
-    \\
-    \\            depsHash = pkgs.lib.fakeHash;
-    \\            zigDeps = [ ]; # remove if using any dependencies
-    \\
-    \\            strictDeps = true;
-    \\            buildInputs = runtimeLibs;
-    \\            packages = [
-    \\              pkgs.pkg-config
-    \\              pkgs.autoPatchelfHook
-    \\            ];
-    \\          }};
-    \\        }};
-    \\    }};
-    \\}}
-    \\
-;
-
-const envrc =
-    \\use flake
-    \\
-;
-
-const gitignore =
-    \\.zig-cache
-    \\zig-out
-    \\zig-pkg
     \\
 ;
