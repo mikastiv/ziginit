@@ -29,8 +29,6 @@
         }:
 
         let
-          lib = pkgs.lib;
-          fs = lib.fileset;
           zig = pkgs.zig_0_17;
           zigPkgs = inputs'.zig-flake.packages.zig_0_17_1;
           zls = zigPkgs.zls;
@@ -51,9 +49,9 @@
           packages.default = zigPkgs.makePackage {
             pname = "ziginit";
             version = "0.1.0";
-            src = fs.toSource {
+            src = pkgs.lib.fileset.toSource {
               root = ./.;
-              fileset = fs.unions [
+              fileset = pkgs.lib.fileset.unions [
                 ./src
                 ./build.zig
                 ./build.zig.zon

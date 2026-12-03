@@ -283,8 +283,6 @@ const flake_package =
     \\        }}:
     \\
     \\        let
-    \\          lib = pkgs.lib;
-    \\          fs = lib.fileset;
     \\          zig = pkgs.{s};
     \\          zigPkgs = inputs'.zig-flake.packages.{s};
     \\          zls = zigPkgs.zls;
@@ -305,9 +303,9 @@ const flake_package =
     \\          packages.default = zigPkgs.makePackage {{
     \\            pname = "{s}";
     \\            version = "0.1.0";
-    \\            src = fs.toSource {{
+    \\            src = pkgs.lib.fileset.toSource {{
     \\              root = ./.;
-    \\              fileset = fs.unions [
+    \\              fileset = pkgs.lib.fileset.unions [
     \\                ./src
     \\                ./build.zig
     \\                ./build.zig.zon
@@ -319,7 +317,7 @@ const flake_package =
     \\            zigReleaseMode = "safe";
     \\            zigFlags = [ ];
     \\
-    \\            depsHash = lib.fakeHash;
+    \\            depsHash = pkgs.lib.fakeHash;
     \\            zigDeps = [ ]; # remove if using any dependencies
     \\
     \\            strictDeps = true;
